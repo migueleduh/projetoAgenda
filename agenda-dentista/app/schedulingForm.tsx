@@ -1,14 +1,18 @@
 
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, TextInput, Alert, ActivityIndicator } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import ScreenWrapper from '@/wrappers/ScreenWreapper';
+import CustomButton from '../components/CustomButton';
 import { api } from '../lib/api';
 
 export default function SchedulingForm() {
-  const [pacienteId, setPacienteId] = useState('');
-  const [dentistaId, setDentistaId] = useState('');
-  const [dataHorario, setDataHorario] = useState('');
+  const params = useLocalSearchParams();
+  const isEditing = !!params.id;
+
+  const [pacienteId, setPacienteId] = useState(params.paciente_fk ? String(params.paciente_fk) : '');
+  const [dentistaId, setDentistaId] = useState(params.dentista_fk ? String(params.dentista_fk) : '');
+  const [dataHorario, setDataHorario] = useState(params.data_horario ? String(params.data_horario) : '');
 
   const [loading, setLoading] = useState(false);
 
@@ -20,19 +24,26 @@ export default function SchedulingForm() {
 
     try {
       setLoading(true);
-      
+
       const payload = {
-        paciente_id: parseInt(pacienteId, 10),
-        dentista_id: parseInt(dentistaId, 10),
+        paciente_fk: parseInt(pacienteId, 10),
+        dentista_fk: parseInt(dentistaId, 10),
         data_horario: dataHorario
       };
 
-      await api.post('/agendamento', payload);
-      Alert.alert('Sucesso', 'Agendamento criado com sucesso!');
+      if (isEditing) {
+        await api.patch(`/agendamento?id=eq.${params.id}`, payload);
+        Alert.alert('Sucesso', 'Agendamento atualizado com sucesso!');
+      } else {
+        await api.post('/agendamento', payload);
+        Alert.alert('Sucesso', 'Agendamento criado com sucesso!');
+      }
+
       router.back();
-    } catch (error) {
-      console.error(error);
-      Alert.alert('Erro', 'Não foi possível salvar o agendamento.');
+    } catch (error: any) {
+      const errorMessage = error.response?.data?.message || error.response?.data?.details || error.message || 'Erro desconhecido';
+      console.error("Erro completo:", error.response?.data || error);
+      Alert.alert('Erro', `Não foi possível salvar o agendamento.\n\nDetalhes: ${errorMessage}`);
     } finally {
       setLoading(false);
     }
@@ -41,8 +52,8 @@ export default function SchedulingForm() {
   return (
     <ScreenWrapper>
       <View style={styles.container}>
-        <Text style={styles.title}>Novo Agendamento</Text>
-        
+        <Text style={styles.title}>{isEditing ? 'Editar Agendamento' : 'Novo Agendamento'}</Text>
+
         <View style={styles.inputContainer}>
           <Text style={styles.label}>ID do Paciente:</Text>
           <TextInput
@@ -75,21 +86,19 @@ export default function SchedulingForm() {
           />
         </View>
 
-        <TouchableOpacity 
-          style={styles.saveButton} 
+        <CustomButton
+          title={isEditing ? 'Atualizar Agendamento' : 'Salvar Agendamento'}
           onPress={handleSave}
-          disabled={loading}
-        >
-          {loading ? (
-            <ActivityIndicator color="#FFF" />
-          ) : (
-            <Text style={styles.saveButtonText}>Salvar Agendamento</Text>
-          )}
-        </TouchableOpacity>
+          loading={loading}
+          type="primary"
+        />
 
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-          <Text style={styles.backButtonText}>Cancelar e Voltar</Text>
-        </TouchableOpacity>
+        <CustomButton
+          title="Cancelar e Voltar"
+          onPress={() => router.back()}
+          type="secondary"
+          style={{ marginTop: 5 }}
+        />
       </View>
     </ScreenWrapper>
   );
@@ -106,27 +115,6 @@ const styles = StyleSheet.create({
     borderColor: '#CCC',
     borderRadius: 8,
     padding: 12,
-    fontSize: 16,
-  },
-  saveButton: {
-    backgroundColor: '#28A745',
-    padding: 15,
-    borderRadius: 8,
-    alignItems: 'center',
-    marginTop: 10,
-  },
-  saveButtonText: {
-    color: '#FFF',
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
-  backButton: {
-    padding: 15,
-    alignItems: 'center',
-    marginTop: 5,
-  },
-  backButtonText: {
-    color: '#007BFF',
     fontSize: 16,
   }
 });

@@ -86,7 +86,7 @@ const styles = StyleSheet.create({
     borderColor: '#DDD'
   },
   button: {
-    backgroundColor: '#0284c7', // Azul com cara de sistema clínico profissional
+    backgroundColor: '#2E64EA',
     padding: 15,
     borderRadius: 8,
     alignItems: 'center' // Isso é Flexbox! Centraliza o texto no meio do botão

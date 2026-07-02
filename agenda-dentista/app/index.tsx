@@ -1,17 +1,22 @@
-import React, { useState, useEffect, useContext } from 'react';
+import React, { useState, useCallback, useContext } from 'react';
 import { View, Text, FlatList, ActivityIndicator, StyleSheet, TouchableOpacity, Alert } from 'react-native';
 import { api } from '../lib/api'; // Chamando o nosso motoboy!
 import { AuthContext } from '../contexts/AuthContext'; // A nossa antena de segurança
 import ScreenWrapper from '@/wrappers/ScreenWreapper';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import AgendamentoCard from '../components/AgendamentoCard';
+import Header from '../components/Header';
 
 // Isso aqui é TypeScript! Serve para a gente não errar o nome das colunas depois
-type Agendamento = {
+export type Agendamento = {
   id:number;
-  paciente_nome: string;
+  paciente_nome?: string;
   data_horario: string;
   dentista?: { nome: string }; // Vamos pedir pro Supabase trazer o nome do dentista junto!
   paciente?: { nome: string };
+  paciente_fk?: number;
+  dentista_fk?: number;
 };
 
 export default function AgendaScreen() {
@@ -28,7 +33,7 @@ export default function AgendaScreen() {
   const buscarAgendamentos = async () => {
     try {
       setLoading(true);
-      const response = await api.get('/agendamento?select=*,dentista(nome),paciente(nome)');
+      const response = await api.get('/agendamento?select=*,dentista(nome),paciente(nome)&order=data_horario.asc');
       setAgendamentos(response.data);
       
     } catch (error) {
@@ -40,35 +45,67 @@ export default function AgendaScreen() {
     }
   };
 
-  useEffect(() => {
-    buscarAgendamentos();
-  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      buscarAgendamentos();
+    }, [])
+  );
+
+  const deletarAgendamento = (id: number) => {
+    Alert.alert(
+      "Excluir Agendamento",
+      "Tem certeza que deseja excluir este agendamento?",
+      [
+        { text: "Cancelar", style: "cancel" },
+        { 
+          text: "Excluir", 
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await api.delete(`/agendamento?id=eq.${id}`);
+              setAgendamentos(prev => prev.filter(item => item.id !== id));
+            } catch (error) {
+              console.error(error);
+              Alert.alert('Erro', 'Não foi possível excluir o agendamento.');
+            }
+          }
+        }
+      ]
+    );
+  };
+
+  const handleEdit = (item: Agendamento) => {
+    router.push({
+      pathname: '/schedulingForm',
+      params: { 
+        id: item.id, 
+        paciente_fk: item.paciente_fk, 
+        dentista_fk: item.dentista_fk, 
+        data_horario: item.data_horario 
+      }
+    });
+  };
 
   const renderItem = ({ item }: { item: Agendamento }) => (
-    <View style={styles.card}>
-     
-      {item.paciente && <Text style={styles.pacienteNome}>{item.paciente.nome}</Text>}
-      
-      <Text style={styles.dataHora}>{new Date(item.data_horario).toLocaleString('pt-BR')}</Text>
-      
-      {item.dentista && <Text style={styles.dentistaNome}>Dentista: {item.dentista.nome}</Text>}
-    </View>
+    <AgendamentoCard 
+      item={item} 
+      onDelete={deletarAgendamento} 
+      onEdit={handleEdit} 
+    />
   );
 
   return (
-     <ScreenWrapper>
+      <ScreenWrapper>
         <View style={styles.container}>
-        <View style={styles.header}>
-           <Text style={styles.title}>Olá, Izabel</Text>
-            
-            {/* NOVO BOTÃO AQUI */}
-            <TouchableOpacity onPress={() => router.push('/schedulingForm')}>
-                <Text style={{ color: 'green', fontWeight: 'bold' }}>+ Novo</Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={signOut}>
-                <Text style={styles.logoutText}>Sair</Text>
-            </TouchableOpacity>
-        </View>
+          <Header userName="Dra. Izabel" onLogout={signOut} />
+
+          <TouchableOpacity 
+            style={styles.newButtonCard} 
+            onPress={() => router.push('/schedulingForm')}
+          >
+            <Ionicons name="add-circle-outline" size={24} color="#FFF" />
+            <Text style={styles.newButtonText}>Novo Agendamento</Text>
+          </TouchableOpacity>
          { loading ? (
           <ActivityIndicator size="large" color="#0000ff" style={{ marginTop: 50 }} />
         ) : (
@@ -86,47 +123,33 @@ export default function AgendaScreen() {
   );
 }
 
-// Estilos básicos com Flexbox (Requisito 9)
+
 const styles = StyleSheet.create({
   container: { 
     flex: 1,
-    backgroundColor: '#F5F5F5' 
+    backgroundColor: '#F5F5F5',
+    paddingHorizontal: 15,
+    gap: 10
   },
-  header: { 
-    flexDirection: 'row', 
-    justifyContent: 'space-between',
-    alignItems: 'center', 
-    marginBottom: 20 
-  },
-  title: { 
-    fontSize: 24, 
-    fontWeight: 'bold' 
-  },
-  logoutText: { 
-    color: 'red', 
-    fontWeight: 'bold' 
-  },
-  card: {
-    backgroundColor: '#FFF',
+  newButtonCard: {
+    backgroundColor: '#2E64EA',
     padding: 15,
     borderRadius: 8,
-    marginBottom: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 10,
+    marginBottom: 20,
     elevation: 3,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
   },
-  pacienteNome: { 
-    fontSize: 18, 
-    fontWeight: 'bold' 
-  },
-  dataHora: { 
-    fontSize: 14, 
-    color: '#666', 
-    marginTop: 5 
-  },
-  dentistaNome: { 
-    fontSize: 14, 
-    fontStyle: 'italic', 
-    color: '#444', 
-    marginTop: 5 
+  newButtonText: {
+    color: '#FFF',
+    fontSize: 16,
+    fontWeight: 'bold',
+    marginLeft: 8
   }
-
 });
